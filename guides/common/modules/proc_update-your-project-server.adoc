@@ -83,6 +83,9 @@ ifndef::containerized[]
 ----
 # {foreman-installer}
 ----
+ifdef::foreman-el,katello[]
+. If the PostgreSQL minor update retained indexes from before the `bpchar` fix, follow xref:rebuild-postgresql-bpchar-indexes[] before leaving maintenance mode.
+endif::[]
 . Stop {Project} maintenance mode:
 +
 [options="nowrap" subs="+quotes,verbatim,attributes"]

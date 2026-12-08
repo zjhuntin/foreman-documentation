@@ -14,6 +14,12 @@ include::common/assembly_prepare-for-project-update.adoc[leveloffset=+1]
 
 include::common/modules/proc_update-your-project-server.adoc[leveloffset=+1]
 
+ifndef::containerized[]
+ifdef::foreman-el,katello[]
+include::common/modules/proc_rebuild-postgresql-bpchar-indexes.adoc[leveloffset=+1]
+endif::[]
+endif::[]
+
 ifdef::satellite[]
 include::common/modules/proc_update-project-server-from-iso.adoc[leveloffset=+1]
 endif::[]

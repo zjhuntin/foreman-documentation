@@ -1,0 +1,54 @@
+:_mod-docs-content-type: PROCEDURE
+
+[id="rebuild-postgresql-bpchar-indexes"]
+= Rebuild PostgreSQL indexes after a minor update
+
+[role="_abstract"]
+After a PostgreSQL minor update on Enterprise Linux 9 or 10, a {Project} backup can fail with `metapage incorrectly indicates that deduplication is safe`.
+This can happen when the new server reuses B-tree indexes built before PostgreSQL disabled deduplication for the `bpchar` operator classes.
+Rerunning the installer after a minor package update does not rebuild these indexes.
+
+.Prerequisites
+* Confirm that the *running server*, not just the installed package, contains the fix.
+Run `SHOW server_version;` in `psql` and check your vendor's release notes.
+Upstream first shipped the fix in link:https://www.postgresql.org/docs/15/release-15-20.html[PostgreSQL 15.20] and link:https://www.postgresql.org/docs/16/release-16-16.html[PostgreSQL 16.16] for those release series.
+* Use this procedure if you retained indexes from an older build and have not already rebuilt them on the fixed server.
+Indexes created on the fixed server do not need this repair.
+* Schedule a maintenance window, confirm that you have a recovery plan and enough free space for the rebuild, and pause application writes.
+A standard `REINDEX` takes locks that can block application traffic.
+For external databases, ask your database administrator to perform the procedure.
+
+.Procedure
+. Connect with `psql` to each database used by {Project} and its plugins, using a role authorized to rebuild its indexes.
+Run the following read-only query in each database to list candidate indexes and generate commands:
++
+[source,sql]
+----
+SELECT pg_catalog.format('REINDEX INDEX %I.%I;', n.nspname, c.relname) AS repair_command
+FROM pg_catalog.pg_index AS i
+JOIN pg_catalog.pg_class AS c ON c.oid = i.indexrelid
+JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+JOIN pg_catalog.pg_am AS am ON am.oid = c.relam
+WHERE i.indisvalid AND c.relkind = 'i' AND am.amname = 'btree'
+  AND EXISTS (
+    SELECT 1 FROM pg_catalog.pg_opclass AS opc
+    WHERE opc.oid = ANY(i.indclass)
+      AND opc.opcnamespace = 'pg_catalog'::pg_catalog.regnamespace
+      AND opc.opcname IN ('bpchar_ops', 'bpchar_pattern_ops')
+  )
+ORDER BY n.nspname, c.relname;
+----
+. Review the commands and run them in the database that produced them.
+The query identifies operator classes, not when an index was built. It still lists matching indexes after a successful rebuild.
+If a rebuild fails, correct the error and finish the remaining commands before resuming normal operation.
+
+.Verification
+* For a local database, run the index health check:
++
+[options="nowrap" subs="+quotes,attributes"]
+----
+# {foreman-maintain} health check --tags db-index
+----
++
+If the check skips a database because `amcheck` is unavailable, or the database is external, ask your database administrator to verify the rebuilt indexes.
+* If a backup previously failed, rerun it without bypassing the index check.
